@@ -6,10 +6,37 @@ services:
       POSTGRES_USER: kenko
       POSTGRES_PASSWORD: kenko
     ports:
-      # Porta no seu computador. Troque por KENKO_DB_PORT no .env se a 5432 já estiver em uso.
       - "${KENKO_DB_PORT:-5432}:5432"
     volumes:
       - kenko-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kenko -d kenko"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+      
+      api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # Dentro do Docker o banco se chama "db" (nome do serviço), não "localhost".
+      DATABASE_URL: postgresql://kenko:kenko@db:5432/kenko
+      PORT: 8080
+      # Endereço(s) onde o frontend vai rodar, separados por vírgula.
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      # true = recarrega os dados de demonstração a cada start (datas sempre atuais).
+      SEED_ON_START: ${SEED_ON_START:-false}
+    ports:
+      - "${KENKO_API_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
 
 volumes:
   kenko-db:
